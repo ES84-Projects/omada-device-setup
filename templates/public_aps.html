@@ -1,5 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Public area APs</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
 <body><main class="shell public-ap-page">{% include '_app_header.html' %}
+{% include '_public_ap_tabs.html' %}
+{% if action_result %}<div hidden id="public-ap-action-result" data-id="{{ action_result.id }}" data-state="{{ action_result.state }}" data-message="{{ action_result.message }}"></div>{% endif %}
 <section class="card"><p class="eyebrow">PUBLIC AREA ACCESS POINTS</p><h2>Import public APs</h2>
 <p class="summary-caption">Name APs from CSV, adopt exact Pending MACs, and assign an existing wireless profile. APName gets an underscore and the last six MAC characters in lowercase: 1st_Floor_HW + AA-BB-CC-DD-EE-FF becomes 1st_Floor_HW_ddeeff. VLAN mappings come from the profile; its wired path must already be ready.</p>
 <p class="queue-feedback" role="status">{{ notice }}</p>
@@ -14,7 +16,7 @@
 <p class="summary-caption">Profile may be an exact name or ID. Blank uses the selection above for that site, or the other site's actual default. Import saves local rows only.</p>
 <button class="check-button run-button" type="submit">Save AP list</button></form>{% endif %}
 </section>
-<section class="card" id="public-ap-list"><div class="queue-head"><div><p class="eyebrow">PUBLIC AP WORK</p><h2>Review, adopt and configure</h2></div><span>{{ jobs|length }} APs</span></div>
+<section class="card" id="public-ap-list" data-summary-url="{{ url_for('public_aps.summary') }}"><div class="queue-head"><div><p class="eyebrow">PUBLIC AP WORK</p><h2>Review, adopt and configure</h2></div><span><span data-public-ap-count="work">{{ jobs|length }}</span> APs</span></div>
 {% if queue_paused %}<p class="queue-stop-message">The provisioning queue is paused. Public AP adoption and apply stay disabled until you explicitly Resume queue.</p>{% endif %}
 <div class="ap-batch-actions"><button type="button" class="check-button" id="ap-review-all">Review all</button>{% if can('public_aps.manage') %}<button type="button" class="check-button" id="ap-adopt-pending" {% if queue_paused %}disabled{% endif %}>Adopt reviewed Pending APs</button><button type="button" class="check-button" id="ap-apply-reviewed" {% if queue_paused %}disabled{% endif %}>Apply reviewed APs</button>{% endif %}<span id="ap-batch-feedback" role="status"></span></div>
 <div id="public-ap-rows">{% for job in jobs %}<article class="public-ap-row" data-id="{{ job.id }}" data-state="{{ job.status }}">
@@ -27,5 +29,5 @@
 <form action="{{ url_for('public_aps.remove',row_id=job.id) }}" method="post" data-ap-action="remove"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-button" type="submit">Remove local row</button></form>{% endif %}
 </div>
 {% if job.preview %}{% set preview = job.preview %}<details class="public-ap-details" open><summary>Profile comparison and override choices</summary><form action="{{ url_for('public_aps.apply',row_id=job.id) }}" method="post" data-ap-action="apply"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><input type="hidden" name="preview_token" value="{{ job.preview_token }}">{% include '_ap_profile_comparison.html' %}<p>AP name: <strong>{{ preview.ap_name }}</strong> → <strong>{{ job.ap_name }}</strong>.</p>{% if can('public_aps.manage') %}<button class="check-button run-button" type="submit" {% if queue_paused %}disabled{% endif %}>Apply profile, choices and name</button>{% else %}<p>Read-only access.</p>{% endif %}</form></details>{% endif %}
-</article>{% else %}<p class="empty-state">Import a public AP list to get started.</p>{% endfor %}</div></section>
+</article>{% else %}<p class="empty-state public-ap-empty">No unfinished public APs. Import a list or view verified APs in Summary.</p>{% endfor %}</div></section>
 </main><script src="{{ url_for('static',filename='public_aps.js') }}" defer></script></body></html>

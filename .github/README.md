@@ -3,7 +3,7 @@
 A local Flask application for guarded TP-Link Omada provisioning and wireless management.
 
 - **Provisioning:** CSV resident intake, switch/AP adoption, resident VLAN reuse/creation, switch port planning, AP discovery, naming, wireless setup and final verification.
-- **Public APs:** CSV naming with a six-character MAC suffix, factory Pending adoption and existing wireless profile assignment.
+- **Public APs:** CSV naming with a six-character MAC suffix, factory Pending adoption and existing wireless profile assignment. Verified APs automatically leave Work and appear in a read-only Summary, with saved names, profiles and verification times.
 - **Wireless:** site/AP discovery, AP-specific SSID changes and profile comparisons with per-SSID Keep/Discard choices.
 - Durable progress supports explicit continuation from the first incomplete stage. Configuration writes are never blindly replayed after uncertain outcomes.
 

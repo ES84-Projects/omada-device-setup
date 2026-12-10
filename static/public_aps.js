@@ -1,4 +1,5 @@
 (() => {
+  document.querySelectorAll('.public-ap-verified-time').forEach(el=>{const date=new Date(el.dateTime);if(!Number.isNaN(date.getTime()))el.textContent=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(date);});
   const root=document.getElementById('public-ap-list');if(!root)return;
   let busy=false;
   const feedback=root.querySelector('#ap-batch-feedback');
@@ -14,10 +15,13 @@
       if(!response.ok)throw new Error();
       const page=new DOMParser().parseFromString(await response.text(),'text/html');
       const incoming=page.querySelector(`.public-ap-row[data-id="${id}"]`);
-      if(incoming){row.replaceWith(incoming);incoming.querySelectorAll('button').forEach(b=>{b.dataset.wasDisabled=String(b.disabled);b.disabled=true;});}else if(action==='remove'){row.remove();}else throw new Error();
+      const receipt=page.querySelector(`#public-ap-action-result[data-id="${id}"][data-state="verified"]`);
+      if(incoming){row.replaceWith(incoming);incoming.querySelectorAll('button').forEach(b=>{b.dataset.wasDisabled=String(b.disabled);b.disabled=true;});}else if(receipt||action==='remove'){row.remove();}else throw new Error();
+      document.querySelectorAll('[data-public-ap-count]').forEach(el=>{const value=page.querySelector(`[data-public-ap-count="${el.dataset.publicApCount}"]`);if(value)el.textContent=value.textContent;});
+      if(!root.querySelector('.public-ap-row')&&!root.querySelector('.public-ap-empty')){const empty=document.createElement('p');empty.className='empty-state public-ap-empty';empty.textContent='No unfinished public APs. Verified APs are saved in Summary.';root.querySelector('#public-ap-rows').append(empty);}
       restore(saved);window.scrollTo(position.x,position.y);
-      const state=incoming?.dataset.state;
-      feedback.textContent=incoming?.querySelector('p[role="status"]')?.textContent||'Local row removed.';
+      const state=incoming?.dataset.state||receipt?.dataset.state;
+      feedback.textContent=receipt?.dataset.message||incoming?.querySelector('p[role="status"]')?.textContent||'Local row removed.';
       return action==='review'?['reviewed','pending'].includes(state):action==='adopt'?state==='adopted':action==='apply'?state==='verified':true;
     }catch(_){feedback.textContent='The result could not be loaded. A change may have applied. Review current state before continuing; no request was replayed.';return false;}
   }

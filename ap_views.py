@@ -67,10 +67,11 @@ def register_routes(model,wireless_views):
             values={'status':state,'message':message,'updated_at':now(),**fields}
             db.execute('UPDATE public_ap_jobs SET '+','.join(k+'=?' for k in values)+' WHERE id=?',(*values.values(),row_id))
 
-    def render_public(message='',sites=None,selected_site='',selected_profile='',csv_text=''):
+    def render_public(message='',sites=None,selected_site='',selected_profile='',csv_text='',action_result=None):
         with model.db_connection() as db:
             catalogs=[dict(r) for r in db.execute('SELECT * FROM ap_profile_catalog ORDER BY site_name')]
-            jobs=[dict(r) for r in db.execute('SELECT * FROM public_ap_jobs ORDER BY id')]
+            all_jobs=[dict(r) for r in db.execute('SELECT * FROM public_ap_jobs ORDER BY id')]
+            jobs=[job for job in all_jobs if job['status']!='verified']
             for job in jobs:
                 record=next((c for c in catalogs if c['site_id']==job['site_id']),None)
                 job['profiles']=json.loads(record['profiles']) if record else []
@@ -85,13 +86,27 @@ def register_routes(model,wireless_views):
         items=json.loads(record['profiles']) if record else []
         selected_profile=selected_profile or next((p['id'] for p in items if p['default']),'')
         return render_template('public_aps.html',jobs=jobs,notice=message,sites=sites,site_id=selected_site,
-            profiles=items,profile_id=selected_profile,queue_paused=paused,csv_text=csv_text)
+            profiles=items,profile_id=selected_profile,queue_paused=paused,csv_text=csv_text,
+            public_work_count=len(jobs),public_summary_count=len(all_jobs)-len(jobs),action_result=action_result)
+
+    def archived_response(job):
+        message=f"{job['ap_name']} is verified and saved in Public APs Summary."
+        return render_public(message,action_result={'id':job['id'],'state':'verified','message':message})
 
     @public_ap_views.get('')
     def index():
         model.get_provisioner()
         session.setdefault('csrf_token',secrets.token_hex(24))
         return render_public(request.args.get('notice',''))
+
+    @public_ap_views.get('/summary')
+    def summary():
+        session.setdefault('csrf_token',secrets.token_hex(24))
+        with model.db_connection() as db:
+            all_jobs=[dict(row) for row in db.execute('SELECT * FROM public_ap_jobs ORDER BY updated_at DESC,id DESC')]
+        verified=[job for job in all_jobs if job['status']=='verified']
+        return render_template('public_ap_summary.html',jobs=verified,public_summary_count=len(verified),
+            public_work_count=len(all_jobs)-len(verified))
 
     @public_ap_views.post('/load')
     def load():
@@ -128,7 +143,7 @@ def register_routes(model,wireless_views):
                 db.execute('BEGIN IMMEDIATE')
                 for row in prepared:
                     if db.execute('SELECT 1 FROM public_ap_jobs WHERE ap_mac=? OR (site_id=? AND lower(ap_name)=lower(?))',
-                            (row['ap_mac'],row['site_id'],row['ap_name'])).fetchone():raise OmadaApiError('An AP MAC or name is already saved in Public APs. No rows were imported.')
+                            (row['ap_mac'],row['site_id'],row['ap_name'])).fetchone():raise OmadaApiError('An AP MAC or name is already saved in Public APs, including Summary. No rows were imported.')
                     if db.execute('SELECT 1 FROM unit_jobs WHERE ap_confirmed_mac=? OR ap_candidate_mac=?',(row['ap_mac'],row['ap_mac'])).fetchone():raise OmadaApiError('A resident unit claimed this AP during import.')
                     db.execute('INSERT INTO public_ap_jobs(site_id,site_name,ap_mac,ap_name,target_id,target_name,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
                         (row['site_id'],row['site_name'],row['ap_mac'],row['ap_name'],row['target_id'],row['target_name'],now(),now()))
@@ -139,9 +154,11 @@ def register_routes(model,wireless_views):
     @public_ap_views.post('/<int:row_id>/review')
     def review(row_id):
         require_token();job=public_job(row_id)
+        if job['status']=='verified':return archived_response(job)
         try:
             with model.profile_password_window(job['site_id'],job['ap_mac']):
                 job=public_job(row_id)
+                if job['status']=='verified':return archived_response(job)
                 target=request.form.get('profile_id') or job['target_id']
                 reader=model.OmadaClient();site,items=profiles.catalog(reader,job['site_id'])
                 chosen=[p for p in items if p['id']==target]
@@ -163,9 +180,11 @@ def register_routes(model,wireless_views):
     @public_ap_views.post('/<int:row_id>/adopt')
     def adopt(row_id):
         require_token();job=public_job(row_id)
+        if job['status']=='verified':return archived_response(job)
         try:
             with model.profile_password_window(job['site_id'],job['ap_mac']):
                 job=public_job(row_id)
+                if job['status']=='verified':return archived_response(job)
                 no_resident_claim(job['ap_mac'])
                 with model.db_connection() as db:
                     if db.execute('SELECT paused FROM provision_queue_control WHERE id=1').fetchone()[0]:raise OmadaApiError('Resume the provisioning queue before adopting public APs.')
@@ -179,9 +198,11 @@ def register_routes(model,wireless_views):
     @public_ap_views.post('/<int:row_id>/apply')
     def apply(row_id):
         require_token();job=public_job(row_id)
+        if job['status']=='verified':return archived_response(job)
         try:
             with model.profile_password_window(job['site_id'],job['ap_mac']):
                 job=public_job(row_id)
+                if job['status']=='verified':return archived_response(job)
                 no_resident_claim(job['ap_mac'])
                 with model.db_connection() as db:
                     if db.execute('SELECT paused FROM provision_queue_control WHERE id=1').fetchone()[0]:raise OmadaApiError('Resume the provisioning queue before applying public AP changes.')
@@ -198,6 +219,7 @@ def register_routes(model,wireless_views):
                 _,message=profiles.apply_profile(reader,model.OmadaWriteClient,model,job['site_id'],job['ap_mac'],job['target_id'],saved['revision'],secret(),keep=request.form.getlist('keep_ssid'))
                 profiles.rename_ap(reader,model.OmadaWriteClient,model,job['site_id'],job['ap_mac'],job['ap_name'],secret())
                 public_status(row_id,'verified',message+' AP name verified.')
+                return archived_response(public_job(row_id))
         except OmadaApiError as exc:public_status(row_id,'needs_review',safe_message(exc),preview_token='')
         except Exception:public_status(row_id,'needs_review','A change may have applied but did not verify. Review current state before continuing.',preview_token='')
         return render_public()
@@ -205,8 +227,11 @@ def register_routes(model,wireless_views):
     @public_ap_views.post('/<int:row_id>/remove')
     def remove(row_id):
         require_token();job=public_job(row_id)
-        with model.profile_password_window(job['site_id'],job['ap_mac']),model.db_connection() as db:
-            db.execute('DELETE FROM public_ap_jobs WHERE id=?',(row_id,))
+        if job['status']=='verified':return archived_response(job)
+        with model.profile_password_window(job['site_id'],job['ap_mac']):
+            job=public_job(row_id)
+            if job['status']=='verified':return archived_response(job)
+            with model.db_connection() as db:db.execute('DELETE FROM public_ap_jobs WHERE id=?',(row_id,))
         return render_public('Removed the local public AP row. Controller configuration and action history were preserved.')
 
     def render_profile(public=None,token='',message='',site='',mac='',items=None):

@@ -45,7 +45,7 @@ def capability_for(section, view, methods=('POST',)):
     if section == 'provisioning':
         return 'provisioning.' + PROVISIONING_ACTIONS.get(view, 'configure')
     if section=='public_aps':
-        return 'public_aps.view' if view in ('index','load','review') else 'public_aps.manage'
+        return 'public_aps.view' if view in ('index','summary','load','review') else 'public_aps.manage'
     # Future areas get their own permission namespace, never another area's.
     action = 'view' if set(methods) - {'HEAD','OPTIONS'} <= {'GET'} else 'manage'
     return f'{section}.{action}'

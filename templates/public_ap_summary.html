@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Public AP summary</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
+<body><main class="shell public-ap-page">{% include '_app_header.html' %}
+{% include '_public_ap_tabs.html' %}
+<section class="card" id="public-ap-summary"><div class="queue-head"><div><p class="eyebrow">VERIFIED PUBLIC ACCESS POINTS</p><h2>{{ jobs|length }} {{ 'AP' if jobs|length == 1 else 'APs' }} verified</h2></div></div>
+<p class="summary-caption">APs move here automatically after their profile, override choices and name verify. These are saved completion records, not a live controller check. Their history and action journals are retained.</p>
+{% for site_name,site_jobs in jobs|groupby('site_name') %}<section class="site-group"><div class="site-group-heading"><h3>{{ site_name }}</h3><span>{{ site_jobs|length }} {{ 'AP' if site_jobs|length == 1 else 'APs' }}</span></div>
+<div class="table-wrap"><table class="public-ap-summary-table"><thead><tr><th>AP name</th><th>MAC</th><th>Wireless profile</th><th>Verified</th><th>Completion</th></tr></thead><tbody>
+{% for job in site_jobs %}<tr class="public-ap-completion" data-public-ap-id="{{ job.id }}"><td data-label="AP name"><strong>{{ job.ap_name }}</strong></td><td data-label="MAC">{{ job.ap_mac }}</td><td data-label="Wireless profile">{{ job.target_name }}</td><td data-label="Verified"><time class="public-ap-verified-time" datetime="{{ job.updated_at }}">{{ job.updated_at[:19]|replace('T',' ') }} UTC</time></td><td data-label="Completion"><span class="verified-value">✓ Name · profile · override choices</span><small>{{ job.message }}</small></td></tr>{% endfor %}
+</tbody></table></div></section>{% else %}<div class="empty-state"><strong>No verified public APs yet</strong><p>Verified APs will appear here automatically and leave the working list.</p></div>{% endfor %}
+<p class="footnote">Use Wireless for later profile maintenance. Completed AP records remain reserved against duplicate intake.</p>
+</section></main><script src="{{ url_for('static',filename='public_aps.js') }}" defer></script></body></html>

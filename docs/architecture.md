@@ -19,3 +19,6 @@ The app uses separate read and provisioning credentials. Pending inventory can r
 Shared planners/read-back guards protect resident network creation and switch ports. Profile assignment and AP override application are sequential controller operations, so destination defaults may briefly apply before explicit AP overrides. These paths do not configure the physical switch VLAN path merely by selecting a wireless profile.
 
 The capability hook can deny actions by application area. It does not provide sign-in, per-user identity, resource-scoped authorization or a remote technician portal. Treat the default deployment as a trusted local operator tool.
+
+
+Verified public AP rows are filtered into `/public-aps/summary` without deleting or migrating records. Summary is local historical verification, not a live controller check. Archived APs still block duplicate imports, and stale review/adopt/apply/remove requests cannot unarchive or delete them. Successful action responses carry an explicit completion receipt so browser batches can remove a row immediately, update Work/Summary counts and continue safely. No schema or controller change is needed for this archive.

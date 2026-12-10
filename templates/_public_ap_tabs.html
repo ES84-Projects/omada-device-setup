@@ -1,0 +1,4 @@
+<nav class="queue-tabs" aria-label="Public AP views">
+  <a href="{{ url_for('public_aps.index') }}" {% if current_view != 'summary' %}aria-current="page"{% endif %}>Work <span data-public-ap-count="work">{{ public_work_count }}</span></a>
+  <a href="{{ url_for('public_aps.summary') }}" {% if current_view == 'summary' %}aria-current="page"{% endif %}>Summary <span data-public-ap-count="summary">{{ public_summary_count }}</span></a>
+</nav>

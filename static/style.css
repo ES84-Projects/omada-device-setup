@@ -323,3 +323,15 @@ button:disabled { cursor:default; opacity:.55; }
 .ap-profile-page,.public-ap-page .card { padding:24px; margin-bottom:20px; }
 .ap-profile-page .check-button,.public-ap-page .check-button { padding:8px 12px; font-size:12px; }
 @media(max-width:760px) { .ap-profile-page,.public-ap-page .card { padding:16px; } }
+
+.public-ap-summary-table { table-layout:auto; }
+.public-ap-summary-table td { white-space:normal; overflow-wrap:anywhere; vertical-align:top; font-size:12px; }
+.public-ap-summary-table time { font-size:11px; }
+@media(max-width:760px) {
+ .public-ap-summary-table,.public-ap-summary-table tbody,.public-ap-summary-table tr,.public-ap-summary-table td { display:block; width:100%; box-sizing:border-box; }
+ .public-ap-summary-table thead { display:none; }
+ .public-ap-summary-table .public-ap-completion { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:1px solid var(--line); border-radius:9px; margin:12px 0; padding:8px; }
+ .public-ap-summary-table td { border:0; padding:8px; }
+ .public-ap-summary-table td::before { content:attr(data-label); display:block; margin-bottom:5px; color:var(--muted); font-size:10px; font-weight:700; }
+ .public-ap-summary-table td[data-label="AP name"],.public-ap-summary-table td[data-label="Completion"] { grid-column:1 / -1; }
+}

@@ -275,7 +275,8 @@ class ProfileRouteTests(Fixture):
             # Real fake writes settle immediately; patch sleeps, leaving verification intact.
             with patch.object(profiles.time,'sleep'):
                 response=self.post(f'/public-aps/{row}/apply',preview_token=token,keep_ssid=['ssid-b'])
-        self.assertIn(b'Verified',response.data)
+        self.assertIn(b'data-state="verified"',response.data)
+        self.assertNotIn(b'class="public-ap-row"',response.data)
         self.assertEqual(self.controller.devices[0]['name'],'Pool_AP_445566')
         count=len(self.controller.writes);self.post(f'/public-aps/{row}/apply',preview_token=token)
         self.assertEqual(len(self.controller.writes),count)
