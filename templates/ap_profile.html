@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Change AP profile</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
+<body><main class="shell">{% include '_app_header.html' %}
+<section class="card ap-profile-page"><p class="eyebrow">AP WIRELESS PROFILE</p><h2>Compare and change profile</h2>
+<p><a href="{{ url_for('wireless.wireless_page',site_id=site_id) }}">Back to Wireless</a></p>
+<p class="queue-feedback" role="status">{{ notice }}</p>
+{% if preview %}<p><strong>{{ preview.ap_name }}</strong> · {{ preview.ap_mac }} · {{ preview.site_name }}</p>{% endif %}
+{% if site_id and ap_mac %}
+<form class="ap-profile-picker" action="{{ url_for('wireless.profile_compare') }}" method="post">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><input type="hidden" name="site_id" value="{{ site_id }}"><input type="hidden" name="ap_mac" value="{{ ap_mac }}">
+  <label>Wireless profile<select name="profile_id" required>{% for item in profiles %}<option value="{{ item.id }}" {% if preview and item.id == preview.target_id %}selected{% endif %}>{{ item.name }}{{ ' (site default)' if item.default else '' }}</option>{% else %}<option value="">Reload the AP to load profiles</option>{% endfor %}</select></label>
+  <button class="check-button" type="submit">Compare profile</button>
+</form>{% endif %}
+{% if preview and preview_token %}
+<form action="{{ url_for('wireless.profile_apply') }}" method="post" class="ap-profile-apply" onsubmit="return confirm('Apply this profile and the displayed keep/discard choices to this AP? Connected clients may need to reconnect.');">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><input type="hidden" name="preview_token" value="{{ preview_token }}">
+  {% include '_ap_profile_comparison.html' %}
+  {% if can('wireless.manage') %}<button class="check-button run-button" type="submit">Apply profile and choices</button>{% else %}<p>Read-only access.</p>{% endif %}
+</form>{% endif %}
+</section></main>
+<script>document.querySelector('.ap-profile-picker select')?.addEventListener('change',()=>{const form=document.querySelector('.ap-profile-apply');if(form){form.querySelectorAll('button,input').forEach(el=>el.disabled=true);const p=document.createElement('p');p.textContent='Compare the newly selected profile before applying.';form.prepend(p);}});document.querySelector('.ap-profile-apply')?.addEventListener('submit',e=>{if(!e.defaultPrevented){const b=e.target.querySelector('button[type="submit"]');b.disabled=true;b.textContent='Applying and verifying…';}});</script>
+</body></html>

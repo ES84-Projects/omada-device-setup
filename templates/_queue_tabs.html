@@ -1,0 +1,4 @@
+<nav class="queue-tabs" aria-label="Provisioning views">
+  <a data-view="queue" href="{{ url_for('provisioning.index') }}#unit-queue" {% if current_view == 'index' %}aria-current="page"{% endif %}>Queue <span>{{ queue_count }}</span></a>
+  <a data-view="summary" href="{{ url_for('provisioning.completed_summary') }}" {% if current_view == 'completed_summary' %}aria-current="page"{% endif %}>Summary <span>{{ completed_count }}</span></a>
+</nav>

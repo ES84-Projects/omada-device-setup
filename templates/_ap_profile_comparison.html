@@ -1,0 +1,17 @@
+<div class="ap-comparison">
+  <p><strong>{{ preview.current_name }}</strong> → <strong>{{ preview.target_name }}</strong></p>
+  <p class="summary-caption">Compare current AP settings with the selected profile. Passwords stay hidden. Unchecked rows discard AP-specific name/password, VLAN and enable-state overrides.</p>
+  <div class="table-wrap"><table class="ap-compare-table">
+    <thead><tr><th>Current SSID</th><th>Current settings</th><th>Destination match</th><th>Override choice</th></tr></thead>
+    <tbody>{% for row in preview.rows %}<tr>
+      <td data-label="Current SSID">{{ row.name }}{% if row.name != row.base_name %}<small>Profile name: {{ row.base_name }}</small>{% endif %}</td>
+      <td data-label="Current settings">{{ row.security }} · {{ row.vlan }}<small>{{ 'Enabled' if row.enabled else 'Disabled' }} on this AP</small><small>Name/password: {{ 'AP override' if row.name_key_override else 'profile' }} · VLAN: {{ 'AP override' if row.vlan_override else 'profile' }}</small></td>
+      <td data-label="Destination match">{% if row.can_keep %}{{ (preview.target_rows|selectattr('ssid_id','equalto',row.target_ssid)|first).name }}{% else %}{{ row.keep_reason }}{% endif %}{% if row.password_note %}<small>{{ row.password_note }}</small>{% endif %}</td>
+      <td data-label="Override choice"><label class="ap-keep"><input type="checkbox" name="keep_ssid" value="{{ row.ssid_id }}" {% if not row.can_keep %}disabled{% endif %}>Keep overrides / AP enable state</label><small>{{ 'Discard is the default.' if row.has_override else 'Currently inherits the profile; enabled on this AP.' }}</small></td>
+    </tr>{% else %}<tr><td colspan="4">The current profile has no AP SSIDs or overrides.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <h3>Destination profile</h3>
+  <div class="ap-target-list">{% for row in preview.target_rows %}<div><strong>{{ row.name }}</strong><small>{{ row.security }} · {{ row.vlan }}</small></div>{% else %}<p>This profile has no AP SSIDs.</p>{% endfor %}</div>
+  <p class="summary-caption">Discard uses the destination profile's SSID name, security and VLAN mapping, and enables that SSID on this AP. Keep retains the current AP enable state and compatible overrides; inherited values follow the destination profile. Applying a different profile can briefly expose its defaults before the override choices finish applying.</p>
+  <p class="summary-caption">AP management and switch ports stay as configured. The wired path must already carry the profile's VLANs.</p>
+</div>

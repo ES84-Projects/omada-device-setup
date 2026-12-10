@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Provisioning ? Network operations</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    {% include '_app_header.html' %}
+
+    <section class="intro">
+      <div>
+        <p class="eyebrow">RESIDENT NETWORK</p>
+        <h2>Prepare a batch of units</h2>
+        <p>Assign every unit to an Omada site, then add its resident VLAN and device details. Site assignment scopes all discovery and configuration.</p>
+      </div>
+      <div class="status-chip preview"><span></span> Guarded setup</div>
+    </section>
+
+    <section class="layout">
+      <form action="{{ url_for('provisioning.queue_batch') }}" method="post" class="card form-card">
+        <div class="card-heading">
+          <div class="step">1</div>
+          <div><h3>Unit intake</h3><p>Site plus location prefix/apartment generate a site-scoped setup job.</p></div>
+        </div>
+        <label for="batch">Site, location prefix (building or floor), apartment, resident VLAN, uplink port, optional switch MAC, optional adopted AP name, optional AP port</label>
+        <textarea id="batch" name="batch" rows="7" spellcheck="false" placeholder="SiteName,BLDG-2,APT-101,1402,1,AA:BB:CC:DD:EE:FF,,&#10;SiteName,FLOOR-3,Suite-A,1403,1,,,6" required>{{ batch_text }}</textarea>
+        <p class="field-hint">Location and Apartment are copied as entered, joined with an underscore: <code>FLOOR-3,Suite-A</code> becomes <code>FLOOR-3_Suite-A</code>; <code>BLDG-2,APT-101</code> becomes <code>BLDG-2_APT-101</code>. Include <code>BLDG-</code> or <code>APT-</code> yourself when wanted. Use the Omada site name. Switch MAC is optional; colons convert to hyphens. The eighth column optionally selects the current AP port (1-8, different from the uplink); blank uses port 8. Example: <code>SiteName,FLOOR-3,Suite-A,1403,1,,,6</code> uses port 6 for discovery and AP VLAN setup. Port 8 stays ready for the later move. After moving, adjust the port configuration manually; this saved override remains in effect on retries.</p>
+        {% if errors %}
+          <ul class="errors" role="alert">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        {% endif %}
+        <div class="fixed-config">
+          <strong>Port plan</strong>
+          <span>Uplink VLAN 102 native/untagged settings are protected. VLAN 112 and the resident VLAN are tagged on the uplink. AP port 8 and any AP override port use native VLAN 112 and tag the resident VLAN. Other ports 2-7, excluding the uplink, use the resident VLAN untagged. Resident VLAN cannot be 102 or 112.</span>
+        </div>
+        <button class="primary" type="submit">Add units to queue <span>→</span></button>
+      </form>
+
+      <aside class="card side-card">
+        <p class="eyebrow">WORKFLOW CAPACITY</p>
+        <div class="capacity"><strong>{{ max_concurrent_units }}</strong><span>concurrent runs</span></div>
+        <p class="capacity-note">Verified-site units run FIFO. Each free worker takes the next unit; progress is saved between stages.</p>
+        <div class="notice"><strong>Adopt, name, configure, verify</strong><p>Provision a unit or run the queue. Existing devices and correct settings are reused. After switch VLAN verification, the selected AP port may receive one startup PoE cycle before discovery; completed units are skipped. Unique AP matches from topology or the selected AP port continue automatically; conflicting matches pause for review. Switch uplink VLAN 102 is protected, and resident SSIDs stay disabled after setup.</p></div>
+        <ol class="mini-flow">
+          <li><span>01</span> Check sites and switches</li>
+          <li><span>02</span> Start provisioning</li>
+          <li><span>03</span> AP matches continue automatically</li>
+        </ol>
+      </aside>
+    </section>
+
+    <section id="unit-queue" class="card queue-card" data-active-runs="{{ 'true' if jobs|selectattr('run_active')|list else 'false' }}">
+      {% include '_queue_tabs.html' %}
+      <div class="queue-head">
+        <div>
+          <p class="eyebrow">UNIT QUEUE</p>
+          <h2>{{ jobs|length }} {{ 'unit' if jobs|length == 1 else 'units' }} queued</h2>
+        </div>
+        <div class="queue-actions">
+          <span class="status-chip"><span></span> Live provisioning</span>
+          {% if jobs or queue_paused %}
+          {% if queue_paused %}
+          <form action="{{ url_for('provisioning.resume_queue') }}" method="post"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-all run-button" type="submit">Resume queue</button></form>
+          {% else %}
+          {% if running_count or queued_count %}<form action="{{ url_for('provisioning.stop_after_current') }}" method="post"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-all stop-button" type="submit">Stop after current units</button></form>{% endif %}
+          <form action="{{ url_for('provisioning.start_all_provisioning') }}" method="post" onsubmit="return confirm('Provision all idle, unfinished units with verified sites? Pending switches and uniquely matched APs may be adopted; the selected AP port may receive one startup PoE cycle after switch VLAN verification. Devices will be named and configured, with resident SSIDs disabled. Unique AP matches continue automatically; conflicting matches pause for review.');"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-all run-button" type="submit">Run queue</button></form>
+          {% endif %}
+          <form action="{{ url_for('provisioning.check_all_omada') }}" method="post">
+            <button class="check-all" type="submit">Check all sites + switches</button>
+          </form>
+          <form action="{{ url_for('provisioning.check_all_aps') }}" method="post">
+            <button class="check-all" type="submit">Scan APs on connected switches</button>
+          </form>
+          <form action="{{ url_for('provisioning.clear_queue') }}" method="post" onsubmit="return confirm('Remove all idle queue entries, including waiting and failed units? Queued/running work stays protected. Completed units stay in Summary. This will not change Omada devices.');">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+            <button class="clear-queue" type="submit">Clear queue</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      <div class="status-legend" aria-label="Run status colors"><span class="stage status-running"><i aria-hidden="true"></i>Running</span><span class="stage status-queued"><i aria-hidden="true"></i>Queued</span><span class="stage status-waiting"><i aria-hidden="true"></i>Waiting</span><span class="stage status-paused"><i aria-hidden="true"></i>Paused</span></div>
+      {% include '_worker_activity.html' %}
+      {% if queue_paused %}<p class="queue-stop-message" role="status">{% if running_count %}<strong>Stopping after current units</strong> &middot; {{ running_count }} running; {{ queued_count }} queued units held. Current units finish normally.{% else %}<strong>Queue paused</strong> &middot; {{ queued_count }} queued units held.{% endif %} Use Resume queue to continue. No device request is interrupted.</p>{% endif %}
+      <p id="queue-feedback" class="queue-feedback" role="status" aria-live="polite">{{ notice }}</p>
+      {% if jobs %}
+      {% for site_name, site_jobs in jobs|groupby('site_name') %}
+      <section class="site-group" data-site-name="{{ site_name }}">
+        <div class="site-group-heading">
+          <div><p class="eyebrow">OMADA SITE</p><h3>{{ site_name or 'Site required' }}</h3></div>
+          <span>{{ site_jobs|length }} {{ 'unit' if site_jobs|length == 1 else 'units' }}</span>
+        </div>
+        <div class="table-wrap">
+          <table class="unit-table">
+            <thead><tr><th>Unit</th><th>Switch</th><th>Resident VLAN</th><th>SSID</th><th>AP</th><th>Status</th></tr></thead>
+            <tbody>
+              {% for job in site_jobs %}
+              {% set display_status = 'paused' if queue_paused and job.run_status == 'queued' else job.run_status %}
+              <tr class="unit-summary-row" data-job-id="{{ job.id }}" tabindex="0" aria-expanded="false" aria-controls="unit-details-{{ job.id }}" aria-label="Details for {{ job.unit }}">
+                <td data-label="Unit"><strong>{{ job.unit }}</strong><small>Uplink {{ job.uplink_port }} / AP port {{ job.ap_port }}</small></td>
+                <td data-label="Switch">{{ job.switch_name }}<small>{{ job.switch_mac if job.switch_mac else 'MAC not supplied' }}</small></td>
+                <td data-label="Resident VLAN">{{ job.resident_vlan }}<small>{{ job.unit }}_VLAN</small></td>
+                <td data-label="SSID">{{ job.unit }}</td>
+                <td data-label="AP">
+                  {% if job.ap_confirmed_mac %}{{ job.ap_candidate_name or job.ap_name or 'AP identified by MAC' }}<small>AP match selected</small>
+                  {% else %}{{ job.ap_name if job.ap_name else 'Pending AP port match' }}{% endif %}
+                  <small>Target: {{ job.unit }}_AP</small>
+                </td>
+                <td data-label="Status">
+                  <div class="unit-row-state">
+                  {% if job.run_status %}<span class="stage status-{{ display_status }}"><i></i>{{ display_status|capitalize }}</span><small>{{ job.run_stage_label }}</small>
+                  {% else %}<span class="stage {{ 'unassigned' if job.check_state in ['not_found', 'site_not_found', 'site_ambiguous', 'site_required', 'wrong_device_type', 'check_error'] else ('pending' if job.check_state not in ['', 'connected', 'listed'] else '') }}"><i></i>{{ job.check_label or ('Site required' if not job.site_name else ('Site needs validation' if not job.site_id else 'Site verified')) }}</span>{% endif %}
+                  </div>
+                  <div class="unit-row-actions">
+                      {% if job.site_id and not job.run_active and can('provisioning.run') %}
+                      <form class="unit-provision-form" action="{{ url_for('provisioning.start_provisioning', job_id=job.id) }}" method="post" onsubmit="return confirm({{ ('Provision ' ~ job.unit ~ '? Continue from the first incomplete step after fresh safety checks. Adopt when needed, name devices, ensure the resident VLAN, configure ports and WLAN, and verify read-back. Uplink VLAN 102 stays protected. Unique AP matches continue automatically; conflicting matches pause for review.')|tojson|forceescape }});"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-button run-button" type="submit" {% if queue_paused %}disabled title="Resume the queue before starting another unit."{% endif %}>{{ 'Verify / rerun' if job.run_status == 'complete' else ('Continue provisioning' if job.run_status == 'waiting' else ('Retry provisioning' if job.run_status in ['failed','interrupted'] else 'Provision unit')) }}</button></form>
+                      {% endif %}
+                  <button class="details-toggle" type="button" aria-expanded="false" aria-controls="unit-details-{{ job.id }}">Details</button>
+                  </div>
+                </td>
+              </tr>
+              <tr id="unit-details-{{ job.id }}" class="unit-details-row" hidden>
+                <td colspan="6">
+                  <div class="unit-detail-layout">
+                    <div class="unit-detail-controls">
+
+                      {% if job.run_status == 'queued' %}<form action="{{ url_for('provisioning.cancel_queued_run', job_id=job.id) }}" method="post"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="remove" type="submit">Cancel queued run</button></form>{% endif %}
+                      <fieldset class="manual-controls" {% if job.run_active %}disabled{% endif %}>
+                      <form action="{{ url_for('provisioning.assign_site', job_id=job.id) }}" method="post" class="site-form site-detail-form">
+                        <label for="site-{{ job.id }}">Omada site</label>
+                        <div><input id="site-{{ job.id }}" name="site_name" value="{{ job.site_name }}" placeholder="Assign site" required><button class="remove" type="submit">Save</button></div>
+                      </form>
+                      <form action="{{ url_for('provisioning.assign_ap_port', job_id=job.id) }}" method="post" class="ap-port-form">
+                        <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+                        <input type="hidden" name="current_ap_port" value="{{ job.ap_port }}">
+                        <input type="hidden" name="run_id" value="{{ job.run_id or '' }}">
+                        <label for="ap-port-{{ job.id }}">AP port</label>
+                        <div><select id="ap-port-{{ job.id }}" name="ap_port" aria-describedby="ap-port-hint-{{ job.id }}" {% if not job.ap_port_editable or not can('provisioning.edit') %}disabled{% endif %}>
+                          {% for port in range(1,9) %}<option value="{{ port }}" {% if port == job.ap_port %}selected{% endif %} {% if port|string == job.uplink_port|string %}disabled{% endif %}>Port {{ port }}{% if port == 8 %} (default){% endif %}</option>{% endfor %}
+                        </select><button class="remove" type="submit" {% if not job.ap_port_editable or not can('provisioning.edit') %}disabled{% endif %}>Save AP port</button></div>
+                        <p class="field-hint" id="ap-port-hint-{{ job.id }}">{% if not can('provisioning.edit') %}Read-only access.{% elif job.ap_port_edit_reason %}{{ job.ap_port_edit_reason }}{% else %}Save locally, then Continue provisioning. The old AP match and preview are cleared; previous AP trunks stay ready.{% endif %}</p>
+                      </form>
+                      <div class="detail-actions">
+                        <form action="{{ url_for('provisioning.check_omada', job_id=job.id) }}" method="post"><button class="check-button" type="submit">Check site + switch</button></form>
+                        {% if job.site_id %}
+                        <form action="{{ url_for('provisioning.sync_switch_hostname', job_id=job.id) }}" method="post"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-button" type="submit">Check DHCP hostname</button></form>
+                        <form action="{{ url_for('provisioning.ensure_resident_network_action', job_id=job.id) }}" method="post" onsubmit="return confirm({{ ('Ensure resident VLAN ' ~ job.resident_vlan ~ ' for ' ~ job.unit ~ '? If missing, create ' ~ job.unit ~ '_VLAN. If present, reuse its current name and settings. Port configuration is a separate step.')|tojson|forceescape }});"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-button" type="submit">Ensure resident VLAN</button></form>
+                        {% endif %}
+                        {% if job.check_state == 'connected' %}
+                        <form action="{{ url_for('provisioning.check_ap_on_port', job_id=job.id) }}" method="post"><button class="check-button" type="submit">Check AP on port {{ job.ap_port }}</button></form>
+                        {% endif %}
+                        {% if job.ap_confirmed_mac %}
+                        <form action="{{ url_for('provisioning.review_unit_setup', job_id=job.id) }}" method="post"><button class="check-button" type="submit">Review proposed changes</button></form>
+                        {% if can('provisioning.configure') %}
+                        <form action="{{ url_for('provisioning.apply_wireless', job_id=job.id) }}" method="post" onsubmit="return confirm('Apply this unit WLAN and AP assignment now? This creates or reuses the unit WLAN group and SSID, assigns the matched AP, and keeps the SSID disabled on that AP. Switch ports and the resident network name will not be changed.');"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-button" type="submit">Apply WLAN + AP</button></form>
+                        {% endif %}
+                        {% endif %}
+                        {% if job.check_state == 'connected' and job.reviewed_at %}
+                        <form action="{{ url_for('provisioning.apply_switch_vlans', job_id=job.id) }}" method="post" onsubmit="return confirm({{ ('Apply VLAN ' ~ job.resident_vlan ~ ' to ' ~ job.switch_name ~ '? This updates the uplink, resident ports, AP port 8, and configured AP port ' ~ job.ap_port ~ '. Existing tagged VLANs are preserved. The action rechecks the live port settings before writing.')|tojson|forceescape }});"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-button" type="submit">Apply switch VLANs</button></form>
+                        {% endif %}
+                        <form action="{{ url_for('provisioning.remove_job', job_id=job.id) }}" method="post"><button class="remove" type="submit" aria-label="Remove {{ job.unit }}">Remove unit</button></form>
+                      </div>
+                      </fieldset>
+                    </div>
+                    <div class="unit-detail-info">
+                      {% if job.hostname_message %}<p class="summary-caption">DHCP hostname · {{ job.hostname_state|capitalize }}: {{ job.hostname_message }}</p>{% endif %}
+                      {% if job.run_status %}
+                      <p class="run-message status-{{ display_status }}" role="status"><strong>{{ display_status|capitalize }} · {{ job.run_stage_label }}</strong><br>{{ job.run_message }}</p>
+                      <details class="review-details" data-review-key="progress" {% if job.run_active or job.run_status == 'waiting' %}open{% endif %}><summary>Provisioning progress</summary><div class="setup-plan-wrap"><table class="setup-plan-table" aria-label="Provisioning progress for {{ job.unit }}"><thead><tr><th scope="col">Stage</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead><tbody>{% for event in job.progress_events %}<tr><th scope="row">{{ event.stage_label }}</th><td>{{ event.state_label }}</td><td>{% if event.polls is defined %}<p>{{ event.message }}</p><details data-review-key="{{ event.group_key }}"><summary>{{ event.polls|length }} discovery updates - show attempts</summary><ol>{% for poll in event.polls %}<li>{{ poll.message }}</li>{% endfor %}</ol></details>{% else %}{{ event.message }}{% endif %}</td></tr>{% endfor %}</tbody></table></div></details>
+                      {% endif %}
+                      {% if job.check_message %}<p class="detail-message">{{ job.check_message }}</p>{% endif %}
+                      {% if job.ap_check_label %}<p class="detail-message"><span class="stage {{ 'pending' if 'pending' in job.ap_check_state or 'ambiguous' in job.ap_check_state or job.ap_check_state == 'ap_candidate_topology' else ('unassigned' if job.ap_check_state in ['check_error', 'ap_not_in_inventory', 'port8_not_ap', 'ap_match_conflict'] else '') }}"><i></i>{{ job.ap_check_label }}</span></p>{% endif %}
+                      {% if job.ap_candidate_mac %}<p class="detail-message">AP candidate: {{ job.ap_candidate_name or 'unnamed AP' }} ({{ job.ap_candidate_mac }})</p>{% endif %}
+                      {% if job.ap_check_message %}<p class="detail-message">{{ job.ap_check_message }}</p>{% endif %}
+                      {% if job.review_summary %}
+                      {% if job.plan_rows is not none %}
+                      <details class="review-details" data-review-key="plan">
+                        <summary>Proposed setup plan</summary>
+                        <p class="plan-caption">Preview only. Existing tagged VLANs and uplink VLAN 102 are preserved.</p>
+                        {% if job.plan_rows %}
+                        <div class="setup-plan-wrap">
+                          <table class="setup-plan-table" aria-label="Proposed setup plan for {{ job.unit }}">
+                            <thead><tr><th scope="col">Item</th><th scope="col">Action</th><th scope="col">Target</th></tr></thead>
+                            <tbody>{% for item, action, target in job.plan_rows %}<tr><th scope="row">{{ item }}</th><td>{{ action }}</td><td>{{ target }}</td></tr>{% endfor %}</tbody>
+                          </table>
+                        </div>
+                        {% else %}<p class="plan-caption">No proposed changes listed.</p>{% endif %}
+                        {% if job.plan_warnings %}
+                        <div class="plan-warnings"><strong>Needs review</strong><ul>{% for warning in job.plan_warnings %}<li>{{ warning }}</li>{% endfor %}</ul></div>
+                        {% endif %}
+                      </details>
+                      <details class="review-details" data-review-key="checks"><summary>Detailed preflight checks</summary><pre>{{ job.review_summary }}</pre></details>
+                      {% else %}<details class="review-details" data-review-key="result"><summary>{{ 'Read-only preflight' if job.review_summary.startswith('Read-only') else 'Latest result' }}</summary><pre>{{ job.review_summary }}</pre></details>{% endif %}
+                      {% endif %}
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% endfor %}
+      {% else %}
+      <div class="empty-state"><div class="empty-icon">＋</div><strong>Queue is ready</strong><p>Add a unit above to see it here.</p></div>
+      {% endif %}
+      <p class="footnote">Completed units move automatically to Summary. Queue entries and verification history are saved on this computer. Clear queue removes idle entries and preserves queued/running work.</p>
+    </section>
+
+    <footer>Local development build · Omada credentials and Wi-Fi passwords are not displayed here</footer>
+  </main>
+  <script src="{{ url_for('static', filename='queue.js') }}" defer></script>
+</body>
+</html>

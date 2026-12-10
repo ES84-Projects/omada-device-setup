@@ -1,0 +1,10 @@
+<header class="topbar">
+  <div class="brand-mark">O</div>
+  <div><p class="eyebrow">NETWORK OPERATIONS</p><h1>{{ current_section.label if current_section else 'Network operations' }}</h1></div>
+  <span class="version">Controller 6.2.14.11</span>
+</header>
+<nav class="app-navigation" aria-label="Main sections">
+  {% for section in app_sections %}
+  <a href="{{ url_for(section.home) }}" {% if current_section and current_section.key == section.key %}aria-current="page"{% endif %}>{{ section.label }}</a>
+  {% endfor %}
+</nav>

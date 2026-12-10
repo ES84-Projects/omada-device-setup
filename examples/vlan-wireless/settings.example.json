@@ -1,0 +1,25 @@
+{
+  "controller": {
+    "base_url": "",
+    "controller_id": "",
+    "read_client_id": "",
+    "read_client_secret": "",
+    "write_client_id": "",
+    "write_client_secret": "",
+    "viewer_username": "",
+    "viewer_password": "",
+    "ca_bundle": "",
+    "revision_key": "",
+    "read_timeout": 30,
+    "write_timeout": 60
+  },
+  "defaults": {
+    "site_name": "ExampleSite",
+    "site_id": "",
+    "vlan": null,
+    "enabled": true,
+    "ssid_name": null,
+    "password": null
+  },
+  "database_path": "../../instance/omada_setup.sqlite3"
+}

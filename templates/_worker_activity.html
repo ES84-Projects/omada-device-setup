@@ -1,0 +1,20 @@
+<details class="worker-panel" data-review-key="workers" {% if worker_activity.busy %}open{% endif %}>
+  <summary>Workers <span class="worker-count">{{ worker_activity.busy }} / {{ worker_activity.capacity }} busy</span></summary>
+  <p class="worker-caption">Open a unit from its worker row. Times show total run time, time in the current stage, and time since its last progress update.</p>
+  <div class="worker-table-wrap"><table class="worker-table" aria-label="Worker activity">
+    <thead><tr><th>Worker</th><th>Unit</th><th>Activity / stage</th><th>Time</th><th>Latest progress</th></tr></thead>
+    <tbody>{% for worker in worker_activity.workers %}
+      <tr class="worker-row" data-worker-slot="{{ worker.slot or 'untracked' }}" {% if worker.active %}data-run-id="{{ worker.id }}"{% endif %}>
+        <td data-label="Worker"><strong>{{ worker.slot if worker.slot else 'Untracked' }}</strong></td>
+        {% if worker.active %}
+        <td data-label="Unit"><button type="button" class="worker-jump" data-worker-job="{{ worker.job_id }}" aria-label="Show {{ worker.unit }} details">{{ worker.unit }}</button><small>{{ worker.site_name }}</small></td>
+        <td data-label="Activity / stage"><span class="stage {{ 'status-waiting' if worker.activity in ['blocked','waiting_device'] else 'status-running' }}"><i aria-hidden="true"></i>{{ worker.activity_label }}</span><small>{{ worker.stage_label }}</small></td>
+        <td data-label="Time"><div>Run <span data-worker-elapsed="{{ worker.started_at }}">{{ worker.elapsed_label }}</span></div><div>Stage <span data-worker-elapsed="{{ worker.stage_started_at }}">{{ worker.stage_elapsed_label }}</span></div><small class="worker-update {% if worker.quiet_notice %}worker-quiet{% endif %}">Last progress <span data-worker-elapsed="{{ worker.last_progress_at }}" data-progress-age="true">{{ worker.quiet_label }}</span> ago</small></td>
+        <td data-label="Latest progress" class="worker-progress">{{ worker.message }}</td>
+        {% else %}
+        <td data-label="Unit">Available</td><td data-label="Activity / stage"><span class="stage status-queued"><i aria-hidden="true"></i>Idle</span></td><td data-label="Time">&mdash;</td><td data-label="Latest progress">{{ 'Queue paused' if queue_paused else 'Ready for the next queued unit' }}</td>
+        {% endif %}
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+</details>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wireless ? Network operations</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    {% include '_app_header.html' %}
+    <section class="card queue-card" id="wireless-management" data-auto-load="{{ '1' if auto_load else '0' }}" data-site-id="{{ site_id or '' }}" data-load-url="{{ url_for('wireless.wireless_site_load') }}" data-token="{{ session.csrf_token }}">
+      <div class="queue-head"><div><p class="eyebrow">SITE WIRELESS</p><h2>Manage site Wi-Fi</h2></div><span class="wireless-unit-count">{{ jobs|map(attribute='ap_confirmed_mac')|unique|list|length }} APs · {{ jobs|length }} SSIDs</span></div>
+      <p class="summary-caption">APs and current SSID status load automatically from the selected site, including APs adopted outside this tool. Private Wi-Fi edits target the selected AP/SSID; configured roaming sync updates its apartment key. AP connection status is shown separately.</p>
+      <div class="wireless-toolbar">
+        <label>Site<select id="wireless-site">{% for site in sites %}<option value="{{ site.siteId }}" {% if site.siteId == site_id %}selected{% endif %}>{{ site.name }}</option>{% else %}<option value="{{ site_id or '' }}">{{ jobs[0].site_name if jobs else 'Loading sites…' }}</option>{% endfor %}</select></label>
+        <label>Find an AP / SSID<input id="wireless-search" type="search" placeholder="AP name, MAC or SSID" autocomplete="off"></label>
+        <label>Wi-Fi status<select id="wireless-filter"><option value="all">All networks</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option><option value="unknown">Unavailable</option></select></label>
+        <button class="check-all" id="wireless-reload-site" type="button">Reload site</button>
+        <button class="check-all" id="wireless-refresh-visible" type="button">Refresh visible</button>
+      </div>
+      <p id="wireless-feedback" class="queue-feedback" role="status" aria-live="polite">{{ notice }}</p>
+      <p id="wireless-filter-count" class="summary-caption"></p>
+      <div class="table-wrap">
+        <table class="wireless-table">
+          <thead><tr><th>AP</th><th>SSID</th><th>Wi-Fi</th><th>Connection</th><th>SSID VLAN</th><th>Actions</th></tr></thead>
+          <tbody>
+          {% for job in jobs %}
+            {% set wifi = job.wireless %}
+            {% set ready = wifi.revision %}
+            {% set status = 'enabled' if ready and wifi.enabled == 1 else ('disabled' if ready and wifi.enabled == 0 else 'unknown') %}
+            <tr class="wireless-row" data-job-id="{{ job.id }}" data-ap-mac="{{ job.ap_confirmed_mac }}" data-wifi-status="{{ status }}" data-search="{{ job.site_name }} {{ job.unit }} {{ wifi.ssid_name }} {{ job.ap_confirmed_mac }}">
+              <td data-label="AP"><strong>{{ job.unit }}</strong><small>{{ job.site_name }}</small>{% if can('wireless.manage') %}<a class="ap-profile-link" href="{{ url_for('wireless.profile_page',site_id=job.site_id,ap_mac=job.ap_confirmed_mac) }}">Change profile</a>{% endif %}</td>
+              <td data-label="SSID"><span class="wireless-ssid">{{ wifi.ssid_name or 'SSID status unavailable' }}</span></td>
+              <td data-label="Wi-Fi"><span class="wifi-status wifi-{{ status }}">{{ 'Enabled' if status == 'enabled' else ('Disabled' if status == 'disabled' else 'Unavailable') }}</span>{% if wifi.checked_at %}<small>{{ wifi.checked_at[:19]|replace('T',' ') }} UTC</small>{% endif %}{% if wifi.message %}<small class="wireless-review">{{ wifi.message }}</small>{% endif %}{% if wifi.roaming_message %}<small class="wireless-roaming" data-roaming-state="{{ wifi.roaming_state }}">Last roaming sync: {{ wifi.roaming_message }} {{ wifi.roaming_checked_at[:19]|replace('T',' ') }} UTC</small>{% endif %}</td>
+              <td data-label="Connection"><small>{{ job.ap_confirmed_mac }}</small><small>{{ wifi.ap_state }}</small></td>
+              <td data-label="Resident VLAN">{{ job.resident_vlan }}</td>
+              <td data-label="Actions"><div class="wireless-row-actions">
+                <form action="{{ url_for('wireless.wireless_target_refresh',target_id=job.id) }}" method="post" data-operation="refresh"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><button class="check-button" type="submit">Refresh</button></form>
+                {% if ready and wifi.can_toggle and can('wireless.manage') %}
+                <form action="{{ url_for('wireless.wireless_target_apply',target_id=job.id) }}" method="post" data-operation="toggle"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><input type="hidden" name="revision" value="{{ wifi.revision }}"><input type="hidden" name="operation" value="toggle"><input type="hidden" name="enabled" value="{{ '0' if wifi.enabled else '1' }}"><button class="check-button {{ 'wireless-disable' if wifi.enabled else 'wireless-enable' }}" type="submit">{{ 'Disable Wi-Fi' if wifi.enabled else 'Enable Wi-Fi' }}</button></form>
+                {% if wifi.can_edit %}
+                <button class="details-toggle wireless-edit" type="button" aria-expanded="false" aria-controls="wireless-details-{{ job.id }}">Edit SSID / password</button>
+                {% endif %}
+                {% endif %}
+                {% if not can('wireless.manage') %}<small>Read-only access</small>{% endif %}
+              </div></td>
+            </tr>
+            <tr id="wireless-details-{{ job.id }}" class="wireless-details" data-job-id="{{ job.id }}" hidden><td colspan="6">
+              {% if ready and wifi.can_edit and can('wireless.manage') %}
+              <form action="{{ url_for('wireless.wireless_target_apply',target_id=job.id) }}" method="post" class="wireless-settings-form" data-operation="settings" autocomplete="off">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><input type="hidden" name="revision" value="{{ wifi.revision }}"><input type="hidden" name="operation" value="settings">
+                <div class="wireless-fields">
+                  <label>SSID name<input name="ssid_name" required maxlength="32" value="{{ wifi.ssid_name }}" autocomplete="off"></label>
+                  <label>New password<input name="password" type="password" minlength="8" maxlength="63" placeholder="Leave blank to keep current" autocomplete="new-password"></label>
+                  <label>Confirm new password<input name="password_confirm" type="password" minlength="8" maxlength="63" autocomplete="new-password"></label>
+                </div>
+                <p class="summary-caption">Password: 8–63 printable ASCII characters. Changing the name or password requires clients to reconnect. Wi-Fi keeps its current enabled/disabled state.</p>
+                <p class="summary-caption">Keeping the profile’s SSID while changing its password requires that this AP alone uses the profile.</p>
+                <p class="summary-caption">At sites configured for roaming sync, a new password also updates this apartment’s public roaming key. Success requires both to verify.</p>
+                <button class="check-button run-button" type="submit">Save SSID / password</button>
+              </form>
+              {% endif %}
+              {% if wifi.message %}<p class="summary-caption">{{ wifi.message }}</p>{% endif %}
+            </td></tr>
+          {% else %}
+            <tr><td colspan="6"><div class="empty-state"><strong>{{ 'Loading current site status…' if auto_load else 'No APs to display' }}</strong><p>{{ 'APs and SSIDs will appear automatically.' if auto_load else 'Choose a site or reload to discover its APs.' }}</p></div></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="footnote">Each row is one SSID on one AP. Other SSIDs and shared WLAN settings are preserved. Passwords are never displayed or saved in this app. Provisioning history stays in Summary.</p>
+    </section>
+    <footer>Local development build · Omada credentials and Wi-Fi passwords stay server-side</footer>
+  </main>
+  <script src="{{ url_for('static',filename='wireless.js') }}" defer></script>
+</body>
+</html>

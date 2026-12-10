@@ -1,0 +1,50 @@
+# Credentials, local configuration, keys and controller trust material.
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.php
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+/certs/
+
+# Runtime state, customer inventories, controller exports, journals and backups.
+/instance/
+/files/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+*.zip
+*.bak
+
+# Local operational history is kept in this workspace, outside the public repo.
+/README.md
+/AGENTS.md
+/API_DISCOVERY.md
+/ARCHITECTURE.md
+/examples/vlan-wireless/README.md
+/examples/vlan-wireless/PHP-HANDOFF.md
+
+# Historical probes/pilots contain exact deployment/device targets.
+/scripts/*_probe.py
+/scripts/*_pilot.py
+/scripts/omada_pilot_status.py
+
+# Python and editor outputs.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

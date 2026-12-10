@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Provisioning summary ? Network operations</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    {% include '_app_header.html' %}
+    <section class="card queue-card" id="completed-summary">
+      {% include '_queue_tabs.html' %}
+      <div class="queue-head"><div><p class="eyebrow">COMPLETED UNITS</p><h2>{{ jobs|length }} {{ 'unit' if jobs|length == 1 else 'units' }} completed</h2></div></div>
+      <p class="summary-caption">Checkmarks show values verified when each run completed. This is saved verification history; opening this page does not contact the controller.</p>
+      <p id="hostname-feedback" class="queue-feedback" role="status" aria-live="polite">{{ notice }}</p>
+      <p class="summary-caption">Automatic DHCP hostname changes are currently unavailable on these controller-managed Agile switches. Check DHCP hostname reads the actual Agile settings; it does not change the switch or verify the MikroTik lease.</p>
+      {% for site_name, site_jobs in jobs|groupby('site_name') %}
+      <section class="site-group" data-site-name="{{ site_name }}">
+        <div class="site-group-heading"><div><p class="eyebrow">OMADA SITE</p><h3>{{ site_name }}</h3></div><span>{{ site_jobs|length }} {{ 'unit' if site_jobs|length == 1 else 'units' }}</span></div>
+        <div class="table-wrap">
+          <table class="summary-table">
+            <thead><tr><th>Unit</th><th>Switch</th><th>Resident VLAN</th><th>SSID</th><th>AP</th><th>Verification</th><th>DHCP hostname</th></tr></thead>
+            <tbody>
+            {% for job in site_jobs %}
+              {% set mark = '✓' if job.completion_verified else '—' %}
+              <tr class="completion-row" data-job-id="{{ job.id }}">
+                <td data-label="Unit"><strong>{{ job.unit }}</strong><small>Uplink {{ job.uplink_port }} / AP port {{ job.ap_port }}</small><small>{{ (job.run_finished_at or '')|replace('T',' ')|replace('+00:00',' UTC') }}</small></td>
+                <td data-label="Switch"><span class="verified-value">{{ mark }} {{ job.unit }}</span><small>{{ job.switch_mac }}</small></td>
+                <td data-label="Resident VLAN"><span class="verified-value">{{ mark }} VLAN {{ job.resident_vlan }}</span></td>
+                <td data-label="SSID"><span class="verified-value">{{ mark }} {{ job.unit }}</span><small>{{ mark }} VLAN {{ job.resident_vlan }} · disabled on AP</small></td>
+                <td data-label="AP"><span class="verified-value">{{ mark }} {{ job.unit }}_AP</span><small>{{ job.ap_confirmed_mac }}</small></td>
+                <td data-label="Verification">{% if job.completion_verified %}<span class="verified-value">✓ Uplink VLAN 102</span><small>✓ All ports · WLAN · device names</small>{% else %}<span>Verification record unavailable</span>{% endif %}</td>
+                <td data-label="DHCP hostname">
+                  {% if job.hostname_state == 'observed' %}<span title="{{ job.hostname_message }}">{{ job.unit }}</span><small>Reported by controller · lease unverified</small>
+                  {% elif job.hostname_state %}<small title="{{ job.hostname_message }}">{{ job.hostname_state|capitalize }}</small>
+                  {% else %}<small>Not synced</small>{% endif %}
+                  {% if job.hostname_checked_at %}<small>{{ job.hostname_checked_at[:19]|replace('T',' ') }} UTC</small>{% endif %}
+                  {% if job.site_id %}<form action="{{ url_for('provisioning.sync_switch_hostname', job_id=job.id) }}" method="post"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><input type="hidden" name="return_to" value="summary"><button class="check-button hostname-button" type="submit">Check DHCP hostname</button></form>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% else %}
+      <div class="empty-state"><strong>No completed units yet</strong><p>Units appear here automatically after provisioning finishes.</p></div>
+      {% endfor %}
+      <p class="footnote">Clear queue keeps these completed records and their saved run history.</p>
+    </section>
+    <footer>Local development build · Omada credentials and Wi-Fi passwords are not displayed here</footer>
+  </main>
+  <script src="{{ url_for('static', filename='hostname-summary.js') }}" defer></script>
+</body>
+</html>

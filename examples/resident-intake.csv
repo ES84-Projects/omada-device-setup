@@ -1,0 +1,3 @@
+Site,Location,Apartment,ResidentVLAN,UplinkPort,OptionalMAC,OptionalAPName,OptionalAPPort
+ExampleSite,BLDG-2,APT-101,1402,1,,,8
+ExampleSite,BLDG-3,APT-102,1403,1,,,
